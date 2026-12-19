@@ -1,0 +1,83 @@
+name: Build unsigned IPA
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  simulator-test:
+    name: Simulator launch test
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build for simulator
+        run: |
+          xcodebuild -project PiPTimer.xcodeproj -scheme PiPTimer \
+            -configuration Debug -sdk iphonesimulator \
+            -derivedDataPath build-sim \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Boot simulator, install, launch, verify stays running
+        run: |
+          set -euo pipefail
+          APP="build-sim/Build/Products/Debug-iphonesimulator/PiPTimer.app"
+          test -d "$APP"
+          # Pick an available iPhone simulator
+          UDID=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | grep -oE "[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}")
+          echo "Simulator UDID: $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          LAUNCH_OUT=$(xcrun simctl launch "$UDID" com.leiznr.piptimer)
+          echo "launch: $LAUNCH_OUT"
+          PID=$(echo "$LAUNCH_OUT" | grep -oE "[0-9]+$" || true)
+          sleep 5
+          # App must still be running after 5s (instant-crash regression check)
+          if ! xcrun simctl spawn "$UDID" launchctl list | grep -q "com.leiznr.piptimer"; then
+            echo "::error::App not running 5s after launch (crashed on launch?)"
+            xcrun simctl spawn "$UDID" log show --last 2m --predicate 'process == "PiPTimer"' || true
+            exit 1
+          fi
+          echo "App still running after 5s (pid ${PID:-unknown})"
+          xcrun simctl io "$UDID" screenshot simulator-screenshot.png
+          xcrun simctl spawn "$UDID" log show --last 2m --predicate 'process == "PiPTimer"' > simulator-log.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-test-evidence
+          path: |
+            simulator-screenshot.png
+            simulator-log.txt
+          if-no-files-found: ignore
+  build:
+    name: Build unsigned IPA (only after simulator launch passes)
+    needs: simulator-test
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build (unsigned)
+        run: |
+          xcodebuild -project PiPTimer.xcodeproj -scheme PiPTimer \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Verify bundle ID unchanged (App ID reuse)
+        run: |
+          BID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" \
+            build/Build/Products/Release-iphoneos/PiPTimer.app/Info.plist)
+          echo "Bundle ID: $BID"
+          test "$BID" = "com.leiznr.piptimer"
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/PiPTimer.app Payload/
+          zip -r PiPTimer.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PiPTimer-ipa
+          path: PiPTimer.ipa
