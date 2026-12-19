@@ -163,13 +163,15 @@ static NSString *PTFormatTime(NSTimeInterval t) {
 - (void)renderText:(NSString *)text subText:(NSString *)subText {
     NSString *key = [NSString stringWithFormat:@"%@|%@", text, subText ?: @""];
     if ([key isEqualToString:self.lastRenderedText] &&
-        self.displayLayer.status == AVQueuedSampleBufferRenderingStatusRendering) return;
+        self.displayLayer.status == AVQueuedSampleBufferRenderingStatusRendering &&
+        self.displayLayer.readyForMoreMediaData) return;
     self.lastRenderedText = key;
 
     const int W = 640, H = 360;
     NSDictionary *attrs = @{
         (id)kCVPixelBufferCGImageCompatibilityKey: @YES,
         (id)kCVPixelBufferCGBitmapContextCompatibilityKey: @YES,
+        (id)kCVPixelBufferIOSurfacePropertiesKey: @{},
     };
     CVPixelBufferRef pb = NULL;
     CVReturn rc = CVPixelBufferCreate(kCFAllocatorDefault, W, H,
@@ -221,14 +223,25 @@ static NSString *PTFormatTime(NSTimeInterval t) {
     CMVideoFormatDescriptionRef fmt = NULL;
     CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pb, &fmt);
     CMSampleTimingInfo timing;
-    timing.duration = kCMTimeInvalid;
-    timing.presentationTimeStamp = CMTimeMakeWithSeconds(CACurrentMediaTime(), 600);
+    timing.duration = CMTimeMake(1, 1);
+    CMTimebaseRef tb = self.displayLayer.controlTimebase;
+    timing.presentationTimeStamp = tb ? CMTimebaseGetTime(tb)
+                                      : CMTimeMakeWithSeconds(CACurrentMediaTime(), 600);
     timing.decodeTimeStamp = kCMTimeInvalid;
     CMSampleBufferRef sb = NULL;
     CMSampleBufferCreateReadyWithImageBuffer(kCFAllocatorDefault, pb, fmt, &timing, &sb);
     if (fmt) CFRelease(fmt);
     if (sb) {
-        if (self.displayLayer.status == AVQueuedSampleBufferRenderingStatusFailed) {
+        CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(sb, YES);
+        if (attachments && CFArrayGetCount(attachments) > 0) {
+            CFMutableDictionaryRef att =
+                (CFMutableDictionaryRef)CFArrayGetValueAtIndex(attachments, 0);
+            CFDictionarySetValue(att, kCMSampleAttachmentKey_DisplayImmediately,
+                                 kCFBooleanTrue);
+        }
+        if (self.displayLayer.status == AVQueuedSampleBufferRenderingStatusFailed ||
+            self.displayLayer.requiresFlushToResumeDecoding ||
+            !self.displayLayer.readyForMoreMediaData) {
             [self.displayLayer flush];
         }
         [self.displayLayer enqueueSampleBuffer:sb];
