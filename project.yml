@@ -1,0 +1,26 @@
+name: PiPTimer
+options:
+  bundleIdPrefix: com.leiznr
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  PiPTimer:
+    type: application
+    platform: iOS
+    sources:
+      - PiPTimer/main.m
+    resources:
+      - PiPTimer/Icons/AppIcon60x60@2x.png
+      - PiPTimer/Icons/AppIcon60x60@3x.png
+    info:
+      path: PiPTimer/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.leiznr.piptimer
+        PRODUCT_NAME: PiPTimer
+        TARGETED_DEVICE_FAMILY: "1"
+        CLANG_ENABLE_OBJC_ARC: YES
+        INFOPLIST_FILE: PiPTimer/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
