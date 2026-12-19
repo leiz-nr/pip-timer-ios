@@ -12,8 +12,6 @@ targets:
     resources:
       - PiPTimer/Icons/AppIcon60x60@2x.png
       - PiPTimer/Icons/AppIcon60x60@3x.png
-    info:
-      path: PiPTimer/Info.plist
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.leiznr.piptimer
