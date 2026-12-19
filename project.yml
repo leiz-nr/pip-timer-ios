@@ -9,7 +9,6 @@ targets:
     platform: iOS
     sources:
       - PiPTimer/main.m
-    resources:
       - PiPTimer/Assets.xcassets
     settings:
       base:
