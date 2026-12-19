@@ -84,8 +84,8 @@ jobs:
       - name: Publish GitHub Release v2
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2
-          name: "PiP\u30BF\u30A4\u30DE\u30FC v2"
+          tag_name: v3
+          name: "PiP\u30BF\u30A4\u30DE\u30FC v3"
           files: PiPTimer.ipa
     permissions:
       contents: write
